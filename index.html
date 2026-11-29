@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Can 'Em All - Web Edition</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Arial', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none; /* Verhindert Scrollen auf dem Handy */
+        }
+        canvas {
+            display: block;
+        }
+        /* UI Overlay */
+        #ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        /* Geld Anzeige (Oben Links) */
+        #money-container {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: #1a1e29;
+            border: 3px solid #d1d5db;
+            border-radius: 10px;
+            padding: 10px 20px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+        }
+        #money-label {
+            color: #a0aabf;
+            font-size: 12px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            margin-bottom: 2px;
+        }
+        #money-value {
+            color: #ffcc00;
+            font-size: 32px;
+            font-weight: 900;
+            text-shadow: 2px 2px 0px #000;
+        }
+        /* Fadenkreuz */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+        #crosshair::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 4px;
+            height: 4px;
+            background: white;
+            border-radius: 50%;
+        }
+        /* Ausdauer-Leiste (Unten Links) */
+        #stamina-container {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            width: 250px;
+            background: #1a1e29;
+            border: 2px solid #d1d5db;
+            border-radius: 8px;
+            padding: 8px 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        #stamina-icon {
+            color: #ffcc00;
+            font-size: 24px;
+            background: #2a2e39;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        #stamina-bar-bg {
+            flex-grow: 1;
+            height: 12px;
+            background: #2a2e39;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        #stamina-bar {
+            width: 100%;
+            height: 100%;
+            background: #ffcc00;
+        }
+        
+        /* Touch-Steuerung (nur auf Mobilgeräten sichtbar) */
+        #mobile-controls {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 15;
+            display: none; /* Wird per JS aktiviert */
+        }
+        #joystick-zone {
+            position: absolute;
+            bottom: 30px;
+            left: 30px;
+            width: 120px;
+            height: 120px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            pointer-events: auto;
+        }
+        #joystick-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 50px;
+            height: 50px;
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+        #shoot-btn {
+            position: absolute;
+            bottom: 40px;
+            right: 40px;
+            width: 80px;
+            height: 80px;
+            background: rgba(255, 102, 0, 0.6);
+            border: 3px solid #fff;
+            border-radius: 50%;
+            pointer-events: auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-weight: bold;
+            font-size: 14px;
+            text-shadow: 1px 1px 2px #000;
+        }
+        
+        /* Start Bildschirm */
+        #start-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.85);
+            color: white;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            cursor: pointer;
+            text-align: center;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        #start-screen h1 { margin-bottom: 10px; color: #ff8c00; font-size: 2.5em; text-shadow: 2px 2px 0 #000; }
+        #start-screen p { color: #ccc; margin: 5px; font-size: 1.1em; }
+        .highlight { color: #ffcc00; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen">
+        <h1>CAN 'EM ALL</h1>
+        <p>Klicke oder tippe, um das Spiel zu starten</p>
+        <p><span class="highlight">PC:</span> WASD zum Bewegen | Maus zum Zielen | Linksklick zum Schießen</p>
+        <p><span class="highlight">Handy:</span> Joystick links | Wischen zum Umsehen | Knopf rechts zum Schießen</p>
+    </div>
+
+    <div id="ui">
+        <div id="money-container">
+            <div id="money-label">GELD</div>
+            <div id="money-value">$220</div>
+        </div>
+        <div id="stamina-container">
+            <div id="stamina-icon">⚡</div>
+            <div id="stamina-bar-bg">
+                <div id="stamina-bar"></div>
+            </div>
+        </div>
+        <div id="crosshair"></div>
+    </div>
+
+    <div id="mobile-controls">
+        <div id="joystick-zone">
+            <div id="joystick-knob"></div>
+        </div>
+        <div id="shoot-btn">FEUER</div>
+    </div>
+
+    <!-- Three.js Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script>
+        // --- Globale Variablen ---
+        let money = 220;
+        let scene, camera, renderer;
+        let raycaster;
+        let enemies = [];
+        let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+        let velocity = new THREE.Vector3();
+        let direction = new THREE.Vector3();
+        let prevTime = performance.now();
+        let isGameStarted = false;
+        
+        // Maus / Touch Steuerung
+        let pitch = 0, yaw = 0;
+        const sensitivity = 0.002;
+        
+        // Touch spezifisch
+        let isMobile = false;
+        let touchLookId = null;
+        let lastTouchX = 0, lastTouchY = 0;
+        let joystickActive = false;
+        let joystickVector = { x: 0, y: 0 };
+
+        // --- Initialisierung ---
+        function init() {
+            // Mobile Erkennung
+            if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+                isMobile = true;
+                document.getElementById('mobile-controls').style.display = 'block';
+            }
+
+            // Scene Setup
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xff8c00); // Orange Hintergrund
+            scene.fog = new THREE.Fog(0xff8c00, 15, 60);
+
+            // Kamera Setup
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.y = 1.6; // Augenhöhe
+
+            // Renderer Setup
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // Performance auf Handy
+            document.body.appendChild(renderer.domElement);
+
+            // Beleuchtung
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(10, 20, 10);
+            scene.add(dirLight);
+
+            // Umgebung bauen
+            createEnvironment();
+            createGun();
+
+            // Raycaster für das Schießen
+            raycaster = new THREE.Raycaster();
+
+            // Event Listener (PC)
+            document.addEventListener('keydown', onKeyDown);
+            document.addEventListener('keyup', onKeyUp);
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('mousedown', onMouseDown);
+            window.addEventListener('resize', onWindowResize);
+
+            // Event Listener (Touch)
+            setupTouchControls();
+
+            // Klick/Touch zum Starten
+            document.getElementById('start-screen').addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                document.getElementById('start-screen').style.display = 'none';
+                isGameStarted = true;
+                
+                if (!isMobile) {
+                    document.body.requestPointerLock();
+                }
+            });
+
+            // Gegner spawnen
+            setInterval(spawnEnemy, 1200);
+
+            // Spielschleife starten
+            animate();
+        }
+
+        // --- Level Design (Umgebung) ---
+        function createEnvironment() {
+            // Boden (Weiß gefliest)
+            const floorGeo = new THREE.PlaneGeometry(100, 100);
+            const floorMat = new THREE.MeshStandardMaterial({ color: 0xf5f5f5 });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            scene.add(floor);
+
+            // Wände (Orange mit grünem Streifen)
+            const wallGeo = new THREE.BoxGeometry(60, 15, 1);
+            const orangeMat = new THREE.MeshStandardMaterial({ color: 0xff8c00 });
+            const greenMat = new THREE.MeshStandardMaterial({ color: 0x2ecc71 });
+            
+            const backWall = new THREE.Mesh(wallGeo, orangeMat);
+            backWall.position.set(0, 7.5, -20);
+            scene.add(backWall);
+
+            const greenStripe = new THREE.Mesh(new THREE.BoxGeometry(60, 4, 0.2), greenMat);
+            greenStripe.position.set(0, 2, -19.4);
+            scene.add(greenStripe);
+
+            // Förderband in der Mitte
+            const beltGeo = new THREE.BoxGeometry(30, 0.2, 3);
+            const beltMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
+            const belt = new THREE.Mesh(beltGeo, beltMat);
+            belt.position.set(0, 0.1, -8);
+            scene.add(belt);
+
+            // Metallschienen
+            const railGeo = new THREE.BoxGeometry(30, 0.1, 0.2);
+            const railMat = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.8 });
+            const railL = new THREE.Mesh(railGeo, railMat);
+            railL.position.set(0, 0.25, -9.4);
+            const railR = new THREE.Mesh(railGeo, railMat);
+            railR.position.set(0, 0.25, -6.6);
+            scene.add(railL, railR);
+
+            // Ein paar Rohre / Deko (wie im Original)
+            const pipeGeo = new THREE.CylinderGeometry(0.5, 0.5, 10, 16);
+            const pipeMat = new THREE.MeshStandardMaterial({ color: 0x1e90ff }); // Blau
+            const pipe = new THREE.Mesh(pipeGeo, pipeMat);
+            pipe.rotation.z = Math.PI / 2;
+            pipe.position.set(10, 8, -18);
+            scene.add(pipe);
+
+            const pipe2 = new THREE.Mesh(pipeGeo, pipeMat);
+            pipe2.rotation.z = Math.PI / 2;
+            pipe2.position.set(-10, 8, -18);
+            scene.add(pipe2);
+        }
+
+        function createGun() {
+            const gunGroup = new THREE.Group();
+            
+            // Waffenkörper (Orange)
+            const bodyGeo = new THREE.BoxGeometry(0.2, 0.2, 0.6);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: 0xff8c00 });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.position.set(0.3, -0.3, -0.6);
+            
+            // Blaue Röhren
+            const ringGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.1, 16);
+            const ringMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x00ffff });
+            
+            const ring1 = new THREE.Mesh(ringGeo, ringMat);
+            ring1.rotation.x = Math.PI / 2;
+            ring1.position.set(0.3, -0.3, -0.9);
+
+            const ring2 = ring1.clone();
+            ring2.position.set(0.3, -0.3, -0.75);
+
+            gunGroup.add(body, ring1, ring2);
+            
+            camera.add(gunGroup);
+            scene.add(camera);
+        }
+
+        // --- Kreaturen (Gegner) ---
+        function spawnEnemy() {
+            if (!isGameStarted) return;
+
+            const enemyGroup = new THREE.Group();
+            const type = Math.floor(Math.random() * 3); // 0: Dino, 1: Katze, 2: Pflanze
+            
+            let primaryColor, secondaryColor;
+            let scale = 1;
+
+            if (type === 0) {
+                // Oranger Dino
+                primaryColor = 0xff6600;
+                secondaryColor = 0xcc3300;
+                scale = 1.1;
+            } else if (type === 1) {
+                // Blaue Katze
+                primaryColor = 0x00aaff;
+                secondaryColor = 0x0055aa;
+                scale = 0.9;
+            } else {
+                // Grüne Pflanze
+                primaryColor = 0x33cc33;
+                secondaryColor = 0x228822;
+                scale = 1.0;
+            }
+
+            // Hauptkörper (abgerundet)
+            const bodyGeo = new THREE.SphereGeometry(0.45, 16, 16);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: primaryColor, roughness: 0.4 });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.position.y = 0.5;
+            body.scale.set(1, 1.1, 1);
+            enemyGroup.add(body);
+
+            // Augen (Groß und knuffig)
+            const eyeGeo = new THREE.SphereGeometry(0.15, 16, 16);
+            const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+            const pupilMat = new THREE.MeshStandardMaterial({ color: 0x000000 });
+            
+            const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
+            eyeL.position.set(-0.2, 0.7, 0.35);
+            const pupilL = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), pupilMat);
+            pupilL.position.set(-0.2, 0.7, 0.48);
+
+            const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
+            eyeR.position.set(0.2, 0.7, 0.35);
+            const pupilR = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), pupilMat);
+            pupilR.position.set(0.2, 0.7, 0.48);
+
+            enemyGroup.add(eyeL, pupilL, eyeR, pupilR);
+
+            // Spezifische Merkmale
+            if (type === 0) {
+                // Dino: Stacheln auf dem Rücken
+                for (let i = 0; i < 3; i++) {
+                    const spikeGeo = new THREE.ConeGeometry(0.1, 0.3, 8);
+                    const spikeMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+                    const spike = new THREE.Mesh(spikeGeo, spikeMat);
+                    spike.position.set(0, 0.9 - i * 0.2, -0.4 + i * 0.1);
+                    spike.rotation.x = -0.5;
+                    enemyGroup.add(spike);
+                }
+            } else if (type === 1) {
+                // Katze: Ohren
+                const earGeo = new THREE.ConeGeometry(0.15, 0.3, 4);
+                const earMat = new THREE.MeshStandardMaterial({ color: primaryColor });
+                const earL = new THREE.Mesh(earGeo, earMat);
+                earL.position.set(-0.25, 1.0, 0);
+                const earR = new THREE.Mesh(earGeo, earMat);
+                earR.position.set(0.25, 1.0, 0);
+                enemyGroup.add(earL, earR);
+            } else {
+                // Pflanze: Blätter oben
+                const leafGeo = new THREE.SphereGeometry(0.2, 8, 8);
+                const leafMat = new THREE.MeshStandardMaterial({ color: secondaryColor });
+                const leaf = new THREE.Mesh(leafGeo, leafMat);
+                leaf.position.set(0, 1.0, 0);
+                leaf.scale.set(1, 0.5, 1);
+                enemyGroup.add(leaf);
+            }
+
+            // Skalierung anwenden
+            enemyGroup.scale.set(scale, scale, scale);
+
+            // Zufällige Position
+            enemyGroup.position.set(
+                (Math.random() - 0.5) * 20,
+                0,
+                (Math.random() - 0.5) * 15 - 5
+            );
+            
+            // Gegner-Daten
+            enemyGroup.userData = { 
+                speed: 0.02 + Math.random() * 0.03,
+                dir: Math.random() * Math.PI * 2 
+            };
+
+            scene.add(enemyGroup);
+            enemies.push(enemyGroup);
+        }
+
+        // --- Steuerung (PC) ---
+        function onKeyDown(event) {
+            switch (event.code) {
+                case 'KeyW': moveForward = true; break;
+                case 'KeyS': moveBackward = true; break;
+                case 'KeyA': moveLeft = true; break;
+                case 'KeyD': moveRight = true; break;
+            }
+        }
+
+        function onKeyUp(event) {
+            switch (event.code) {
+                case 'KeyW': moveForward = false; break;
+                case 'KeyS': moveBackward = false; break;
+                case 'KeyA': moveLeft = false; break;
+                case 'KeyD': moveRight = false; break;
+            }
+        }
+
+        function onMouseMove(event) {
+            if (document.pointerLockElement === document.body) {
+                yaw -= event.movementX * sensitivity;
+                pitch -= event.movementY * sensitivity;
+                pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch));
+                camera.rotation.set(pitch, yaw, 0, 'YXZ');
+            }
+        }
+
+        function onMouseDown(event) {
+            if (document.pointerLockElement !== document.body) return;
+            if (event.button === 0) {
+                shoot();
+            }
+        }
+
+        // --- Steuerung (Touch) ---
+        function setupTouchControls() {
+            const joystickZone = document.getElementById('joystick-zone');
+            const joystickKnob = document.getElementById('joystick-knob');
+            const shootBtn = document.getElementById('shoot-btn');
+            const canvas = renderer.domElement;
+
+            // Joystick Bewegung
+            joystickZone.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                joystickActive = true;
+            });
+
+            joystickZone.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                if (!joystickActive) return;
+                
+                const touch = e.targetTouches[0];
+                const rect = joystickZone.getBoundingClientRect();
+                const centerX = rect.left + rect.width / 2;
+                const centerY = rect.top + rect.height / 2;
+                
+                let dx = touch.clientX - centerX;
+                let dy = touch.clientY - centerY;
+                
+                // Begrenzen auf Radius
+                const maxRadius = rect.width / 2;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                
+                if (distance > maxRadius) {
+                    dx = (dx / distance) * maxRadius;
+                    dy = (dy / distance) * maxRadius;
+                }
+                
+                // Knob bewegen
+                joystickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+                
+                // Vektor berechnen (-1 bis 1)
+                joystickVector.x = dx / maxRadius;
+                joystickVector.y = dy / maxRadius;
+            });
+
+            const resetJoystick = (e) => {
+                e.preventDefault();
+                joystickActive = false;
+                joystickKnob.style.transform = 'translate(-50%, -50%)';
+                joystickVector = { x: 0, y: 0 };
+            };
+
+            joystickZone.addEventListener('touchend', resetJoystick);
+            joystickZone.addEventListener('touchcancel', resetJoystick);
+
+            // Schuss-Button
+            shootBtn.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                shoot();
+            });
+
+            // Umsehen durch Wischen auf dem Canvas
+            canvas.addEventListener('touchstart', (e) => {
+                if (e.target !== canvas) return;
+                const touch = e.changedTouches[0];
+                
+                // Prüfen ob der Touch im rechten Bereich (Umsehen) ist
+                if (touch.clientX > window.innerWidth / 2) {
+                    touchLookId = touch.identifier;
+                    lastTouchX = touch.clientX;
+                    lastTouchY = touch.clientY;
+                }
+            });
+
+            canvas.addEventListener('touchmove', (e) => {
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    const touch = e.changedTouches[i];
+                    if (touch.identifier === touchLookId) {
+                        const deltaX = touch.clientX - lastTouchX;
+                        const deltaY = touch.clientY - lastTouchY;
+                        
+                        yaw -= deltaX * sensitivity * 1.5;
+                        pitch -= deltaY * sensitivity * 1.5;
+                        pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch));
+                        camera.rotation.set(pitch, yaw, 0, 'YXZ');
+                        
+                        lastTouchX = touch.clientX;
+                        lastTouchY = touch.clientY;
+                    }
+                }
+            });
+
+            const resetLook = (e) => {
+                touchLookId = null;
+            };
+
+            canvas.addEventListener('touchend', resetLook);
+            canvas.addEventListener('touchcancel', resetLook);
+        }
+
+        // --- Schießen ---
+        function shoot() {
+            raycaster.setFromCamera({ x: 0, y: 0 }, camera);
+
+            const intersects = raycaster.intersectObjects(enemies, true);
+
+            if (intersects.length > 0) {
+                let hitObject = intersects[0].object;
+                while (hitObject.parent && !enemies.includes(hitObject)) {
+                    hitObject = hitObject.parent;
+                }
+
+                if (enemies.includes(hitObject)) {
+                    scene.remove(hitObject);
+                    enemies = enemies.filter(e => e !== hitObject);
+                    
+                    // Geld hinzufügen (je nach Typ unterschiedlich)
+                    const baseValue = 15;
+                    money += baseValue;
+                    document.getElementById('money-value').innerText = `$${money}`;
+
+                    createHitEffect(intersects[0].point, hitObject.children[0].material.color);
+                }
+            }
+        }
+
+        function createHitEffect(position, color) {
+            const particleGeo = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+            const particleMat = new THREE.MeshBasicMaterial({ color: color });
+            
+            for (let i = 0; i < 6; i++) {
+                const particle = new THREE.Mesh(particleGeo, particleMat);
+                particle.position.copy(position);
+                
+                const velocity = new THREE.Vector3(
+                    (Math.random() - 0.5) * 0.6,
+                    Math.random() * 0.6,
+                    (Math.random() - 0.5) * 0.6
+                );
+
+                scene.add(particle);
+                
+                const startTime = performance.now();
+                function animateParticle() {
+                    const elapsed = performance.now() - startTime;
+                    if (elapsed < 500) {
+                        particle.position.add(velocity);
+                        velocity.y -= 0.02;
+                        particle.scale.setScalar(1 - (elapsed / 500));
+                        requestAnimationFrame(animateParticle);
+                    } else {
+                        scene.remove(particle);
+                    }
+                }
+                animateParticle();
+            }
+        }
+
+        // --- Fenstergröße anpassen ---
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // --- Spielschleife ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (isGameStarted) {
+                const time = performance.now();
+                const delta = (time - prevTime) / 1000;
+
+                // Bewegung (PC)
+                if (!isMobile) {
+                    velocity.x -= velocity.x * 10.0 * delta;
+                    velocity.z -= velocity.z * 10.0 * delta;
+
+                    direction.z = Number(moveForward) - Number(moveBackward);
+                    direction.x = Number(moveRight) - Number(moveLeft);
+                    direction.normalize();
+
+                    if (moveForward || moveBackward) velocity.z -= direction.z * 400.0 * delta;
+                    if (moveLeft || moveRight) velocity.x -= direction.x * 400.0 * delta;
+
+                    const moveVector = new THREE.Vector3(velocity.x * delta, 0, velocity.z * delta);
+                    moveVector.applyEuler(camera.rotation);
+                    moveVector.y = 0; 
+                    camera.position.add(moveVector);
+                } 
+                // Bewegung (Touch Joystick)
+                else if (joystickActive) {
+                    const speed = 5.0; // Geschwindigkeit
+                    const moveX = joystickVector.x * speed * delta;
+                    const moveZ = joystickVector.y * speed * delta;
+                    
+                    // Relativ zur Blickrichtung bewegen
+                    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+                    forward.y = 0;
+                    forward.normalize();
+                    
+                    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+                    right.y = 0;
+                    right.normalize();
+                    
+                    camera.position.add(forward.multiplyScalar(-moveZ));
+                    camera.position.add(right.multiplyScalar(moveX));
+                }
+
+                // Gegner bewegen
+                enemies.forEach(enemy => {
+                    enemy.userData.dir += (Math.random() - 0.5) * 0.1;
+                    enemy.position.x += Math.cos(enemy.userData.dir) * enemy.userData.speed;
+                    enemy.position.z += Math.sin(enemy.userData.dir) * enemy.userData.speed;
+
+                    // Einfache Kollision mit Grenzen
+                    if (Math.abs(enemy.position.x) > 18) enemy.userData.dir = Math.PI - enemy.userData.dir;
+                    if (Math.abs(enemy.position.z + 5) > 18) enemy.userData.dir = -enemy.userData.dir;
+
+                    // Zur Kamera schauen
+                    enemy.lookAt(new THREE.Vector3(camera.position.x, enemy.position.y, camera.position.z));
+                });
+
+                prevTime = time;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // Start
+        init();
+    </script>
+</body>
+</html>
